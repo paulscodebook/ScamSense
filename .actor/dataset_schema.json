@@ -1,0 +1,124 @@
+{
+  "actorSpecification": 1,
+  "fields": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "ScamSense Analysis Output Schema",
+    "type": "object",
+    "properties": {
+      "overall_score": {
+        "title": "Overall Score",
+        "description": "Scam likelihood score from 0 (low risk) to 100 (high risk).",
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 100
+      },
+      "verdict": {
+        "title": "Verdict",
+        "description": "Qualitative risk verdict.",
+        "type": "string",
+        "enum": ["Likely Scam", "Suspicious – investigate further", "Low Risk"]
+      },
+      "reasoning": {
+        "title": "Markdown Reasoning Summary",
+        "description": "A plain language explanation of why the verdict was reached.",
+        "type": "string"
+      },
+      "signals": {
+        "title": "Threat Dimension Signals",
+        "type": "object",
+        "properties": {
+          "content_risk": {
+            "type": "object",
+            "properties": {
+              "score": { "type": "integer" },
+              "flags": { "type": "array", "items": { "type": "string" } }
+            },
+            "required": ["score", "flags"]
+          },
+          "email_risk": {
+            "type": "object",
+            "properties": {
+              "score": { "type": "integer" },
+              "flags": { "type": "array", "items": { "type": "string" } }
+            },
+            "required": ["score", "flags"]
+          },
+          "domain_risk": {
+            "type": "object",
+            "properties": {
+              "score": { "type": "integer" },
+              "flags": { "type": "array", "items": { "type": "string" } }
+            },
+            "required": ["score", "flags"]
+          },
+          "phone_risk": {
+            "type": "object",
+            "properties": {
+              "score": { "type": "integer" },
+              "flags": { "type": "array", "items": { "type": "string" } }
+            },
+            "required": ["score", "flags"]
+          },
+          "darkweb_risk": {
+            "type": "object",
+            "properties": {
+              "score": { "type": "integer" },
+              "flags": { "type": "array", "items": { "type": "string" } }
+            },
+            "required": ["score", "flags"]
+          }
+        },
+        "required": ["content_risk", "email_risk", "domain_risk", "phone_risk", "darkweb_risk"]
+      },
+      "raw_sources": {
+        "title": "Raw OSINT Records",
+        "description": "Raw JSON payloads captured from secondary APIs and actors.",
+        "type": "object"
+      },
+      "version": {
+        "title": "Heuristics Engine Version",
+        "type": "string"
+      },
+      "created_at": {
+        "title": "Analysis Timestamp",
+        "description": "ISO timestamp for when the scan was executed.",
+        "type": "string",
+        "format": "date-time"
+      }
+    },
+    "required": [
+      "overall_score",
+      "verdict",
+      "reasoning",
+      "signals",
+      "raw_sources",
+      "version",
+      "created_at"
+    ]
+  },
+  "views": {
+    "overview": {
+      "title": "Overview",
+      "transformation": {
+        "fields": ["overall_score", "verdict", "reasoning", "created_at"]
+      },
+      "display": {
+        "component": "table",
+        "properties": {
+          "overall_score": {
+            "label": "Overall Score (0-100)"
+          },
+          "verdict": {
+            "label": "Risk Verdict"
+          },
+          "reasoning": {
+            "label": "Summary & Details"
+          },
+          "created_at": {
+            "label": "Analyzed At"
+          }
+        }
+      }
+    }
+  }
+}
