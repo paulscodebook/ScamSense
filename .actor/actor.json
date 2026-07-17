@@ -1,0 +1,9 @@
+{
+    "actorSpecification": 1,
+    "name": "scamsense-osint-checker",
+    "title": "ScamSense – Personal Scam & Fraud OSINT Checker",
+    "description": "Analyzes suspicious messages using text heuristics and OSINT signals (domain, email, phone, dark web) to return risk scores and reasoning.",
+    "version": "1.0",
+    "dockerfile": "./Dockerfile",
+    "input": "./input_schema.json"
+}

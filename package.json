@@ -1,0 +1,17 @@
+{
+  "name": "scamsense-osint-checker",
+  "version": "1.0.0",
+  "description": "ScamSense – Personal Scam & Fraud OSINT Checker",
+  "type": "module",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "node src/main.js",
+    "test": "node test.js"
+  },
+  "author": "Antigravity",
+  "license": "ISC",
+  "dependencies": {
+    "apify": "^3.2.3",
+    "apify-client": "^2.9.2"
+  }
+}

@@ -1,0 +1,108 @@
+{
+    "title": "ScamSense – Personal Scam & Fraud OSINT Checker Input Schema",
+    "type": "object",
+    "schemaVersion": 1,
+    "properties": {
+        "messageText": {
+            "title": "Suspicious message text",
+            "type": "string",
+            "description": "Paste the full message (WhatsApp, SMS, email, etc.) you want ScamSense to analyze.",
+            "editor": "textarea",
+            "prefill": "URGENT: Your bank account has been locked. Verify identity within 24 hours at http://secure-bank-login-verification.temp-site.xyz or call +14155552671 immediately to avoid a charge of $499."
+        },
+        "urls": {
+            "title": "URLs in the message",
+            "type": "array",
+            "description": "Any links extracted from the message. ScamSense will run website OSINT checks on each. Providing these improves accuracy.",
+            "editor": "stringList",
+            "placeholder": ["http://secure-bank-login-verification.temp-site.xyz"],
+            "items": {
+                "type": "string"
+            }
+        },
+        "emails": {
+            "title": "Email addresses",
+            "type": "array",
+            "description": "Sender email or any email mentioned in the message. Providing these improves accuracy.",
+            "editor": "stringList",
+            "placeholder": ["support@temp-site.xyz"],
+            "items": {
+                "type": "string"
+            }
+        },
+        "phones": {
+            "title": "Phone numbers",
+            "type": "array",
+            "description": "Phone numbers in international format (e.g. +14155552671). Providing these improves accuracy.",
+            "editor": "stringList",
+            "placeholder": ["+14155552671"],
+            "items": {
+                "type": "string"
+            }
+        },
+        "attachmentHashes": {
+            "title": "Attachment hashes",
+            "type": "array",
+            "description": "Optional MD5/SHA256 hashes of attachments associated with the message.",
+            "editor": "stringList",
+            "items": {
+                "type": "string"
+            }
+        },
+        "region": {
+            "title": "Region (optional)",
+            "type": "string",
+            "description": "Used to apply region-specific heuristics. Leave as 'global' if unsure.",
+            "editor": "select",
+            "default": "global",
+            "enum": ["global", "in", "eu"],
+            "enumTitles": ["Global Heuristics", "India (e.g. RBI, UPI, KYC, courier scams)", "Europe (e.g. GDPR, local bank SMS, post delivery)"]
+        },
+        "enableDarkWebScan": {
+            "title": "Enable dark web checks",
+            "type": "boolean",
+            "description": "If enabled, ScamSense will look for leaked credentials or mentions on dark web/paste sites. May be slower and cost more.",
+            "editor": "checkbox",
+            "default": true
+        },
+        "enableDeepWebsites": {
+            "title": "Enable deep website OSINT",
+            "type": "boolean",
+            "description": "If enabled, ScamSense will run extended DNS/SSL/headers/ports checks for each URL/domain.",
+            "editor": "checkbox",
+            "default": true
+        },
+        "apifyToken": {
+            "title": "Apify API Token",
+            "type": "string",
+            "description": "Optional: Custom Apify API Token. If not specified, standard Actor environment tokens will be used, or the actor will run in mock mode.",
+            "editor": "textfield",
+            "isSecret": true
+        },
+        "emailDomainActorId": {
+            "title": "Email/Domain OSINT Actor ID",
+            "type": "string",
+            "description": "Optional: Custom Apify Actor ID to run for Email/Domain reputation scans.",
+            "editor": "textfield"
+        },
+        "websiteOsintActorId": {
+            "title": "Website Intelligence Actor ID",
+            "type": "string",
+            "description": "Optional: Custom Apify Actor ID to run for DNS/SSL/Port website security scans.",
+            "editor": "textfield"
+        },
+        "phoneOsintActorId": {
+            "title": "Phone OSINT Actor ID",
+            "type": "string",
+            "description": "Optional: Custom Apify Actor ID to run for Phone OSINT footprint scans.",
+            "editor": "textfield"
+        },
+        "darkWebActorId": {
+            "title": "Dark Web OSINT Actor ID",
+            "type": "string",
+            "description": "Optional: Custom Apify Actor ID to run for Dark Web credentials and mentions scans.",
+            "editor": "textfield"
+        }
+    },
+    "required": ["messageText"]
+}
