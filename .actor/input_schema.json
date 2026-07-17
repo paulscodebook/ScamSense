@@ -15,7 +15,6 @@
             "type": "array",
             "description": "Any links extracted from the message. ScamSense will run website OSINT checks on each. Providing these improves accuracy.",
             "editor": "stringList",
-            "placeholder": ["http://secure-bank-login-verification.temp-site.xyz"],
             "items": {
                 "type": "string"
             }
@@ -25,7 +24,6 @@
             "type": "array",
             "description": "Sender email or any email mentioned in the message. Providing these improves accuracy.",
             "editor": "stringList",
-            "placeholder": ["support@temp-site.xyz"],
             "items": {
                 "type": "string"
             }
@@ -35,7 +33,6 @@
             "type": "array",
             "description": "Phone numbers in international format (e.g. +14155552671). Providing these improves accuracy.",
             "editor": "stringList",
-            "placeholder": ["+14155552671"],
             "items": {
                 "type": "string"
             }
