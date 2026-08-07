@@ -2,7 +2,7 @@ import { Actor, log } from 'apify';
 import { ApifyClient } from 'apify-client';
 
 // Version of the scoring heuristics
-const SCORING_VERSION = '1.0.0';
+const SCORING_VERSION = '1.1.0';
 
 /**
  * Normalizes URLs to extract domain and clean protocol.
@@ -76,7 +76,7 @@ function normalizePhone(phoneStr) {
  */
 const SUSPICIOUS_TLDS = new Set([
     'xyz', 'top', 'work', 'click', 'icu', 'gq', 'cf', 'ml', 'ga', 'tk', 'live', 
-    'cc', 'info', 'biz', 'asia', 'tech', 'club', 'online', 'vip', 'site', 'temp', 'xyz'
+    'cc', 'info', 'biz', 'asia', 'tech', 'club', 'online', 'vip', 'site', 'temp', 'temp-site'
 ]);
 
 /**
@@ -95,7 +95,8 @@ const SPOOF_KEYWORDS = [
     'secure', 'verification', 'update', 'login', 'signin', 'support', 'resolve', 
     'account-alert', 'banking', 'billing', 'refund', 'bonus', 'claim', 'otp-verify',
     'chase', 'paypal', 'netflix', 'amazon', 'meta', 'facebook', 'ups', 'dhl', 'fedex',
-    'rbi', 'income-tax', 'govt', 'kyc', 'paytm'
+    'rbi', 'income-tax', 'govt', 'kyc', 'paytm', 'account', 'verify', 'service',
+    'payment', 'security', 'bank', 'alert'
 ];
 
 /**
@@ -242,23 +243,32 @@ async function runWebsiteChecks({ urls, actorId, client, enableDeepWebsites }) {
         let urlRisk = 10; // Base baseline risk for any explicit link
 
         // Check if protocol is plain http (no SSL)
-        if (urlObj.protocol === 'http:') {
+        const isHttp = urlObj.protocol === 'http:';
+        if (isHttp) {
             urlRisk = Math.max(urlRisk, 50);
             results.flags.push(`Insecure HTTP link (no SSL/TLS): ${urlObj.original}`);
         }
 
         // TLD Check
         const hostTld = urlObj.domain.split('.').pop();
-        if (SUSPICIOUS_TLDS.has(hostTld)) {
+        const isSuspiciousTld = SUSPICIOUS_TLDS.has(hostTld) || urlObj.domain.includes('temp-site');
+        if (isSuspiciousTld) {
             urlRisk = Math.max(urlRisk, 70);
             results.flags.push(`Website host uses high-abuse TLD: .${hostTld}`);
         }
 
         // Keywords spoofing checking
         const matchedKeywords = SPOOF_KEYWORDS.filter(kw => urlObj.domain.includes(kw));
-        if (matchedKeywords.length > 0) {
+        const hasSpoofKeyword = matchedKeywords.length > 0;
+        if (hasSpoofKeyword) {
             urlRisk = Math.max(urlRisk, 85);
             results.flags.push(`Website URL domain spoofs common brands: ${matchedKeywords.join(', ')}`);
+        }
+
+        // Compound threat check: Insecure HTTP + High-abuse TLD + Brand spoofing
+        if (isHttp && isSuspiciousTld && hasSpoofKeyword) {
+            urlRisk = Math.max(urlRisk, 95);
+            results.flags.push(`CRITICAL: Insecure HTTP link with brand spoofing on high-abuse TLD (.${hostTld})`);
         }
 
         maxWebRisk = Math.max(maxWebRisk, urlRisk);
@@ -339,8 +349,12 @@ async function runPhoneChecks({ phones, actorId, client }) {
     return results;
 }
 
+// 1-hour TTL (3,600,000 ms) in-memory cache for dark web paste lookups
+const DARKWEB_CACHE_TTL_MS = 60 * 60 * 1000;
+const darkWebCache = new Map();
+
 /**
- * Runs Dark Web / Paste OSINT checks.
+ * Runs Dark Web / Paste OSINT checks with short-TTL in-memory caching.
  */
 async function runDarkwebChecks({ emails, domains, phones, actorId, client, enableDarkWebScan }) {
     const results = {
@@ -354,49 +368,107 @@ async function runDarkwebChecks({ emails, domains, phones, actorId, client, enab
         return results;
     }
 
-    try {
-        if (actorId && client) {
-            log.info(`Calling Dark Web OSINT Actor: ${actorId}`);
-            const run = await client.actor(actorId).call({
-                queries: [
-                    ...emails.map(e => e.normalized),
-                    ...domains,
-                    ...phones.map(p => p.normalized)
-                ]
-            });
-            const dataset = await client.dataset(run.defaultDatasetId).listItems();
-            results.raw = dataset.items;
-            
-            let hits = 0;
-            for (const item of dataset.items) {
-                if (item.found) {
-                    hits++;
-                    results.flags.push(`Dark Web leak: Found mention of ${item.query} in ${item.source || 'paste site'}`);
+    const queries = Array.from(new Set([
+        ...emails.map(e => e.normalized),
+        ...domains,
+        ...phones.map(p => p.normalized)
+    ])).filter(Boolean);
+
+    if (queries.length === 0) return results;
+
+    const now = Date.now();
+    const uncachedQueries = [];
+    const cachedItems = [];
+
+    for (const query of queries) {
+        if (darkWebCache.has(query)) {
+            const entry = darkWebCache.get(query);
+            if (now - entry.timestamp < DARKWEB_CACHE_TTL_MS) {
+                cachedItems.push(entry.data);
+                continue;
+            } else {
+                darkWebCache.delete(query);
+            }
+        }
+        uncachedQueries.push(query);
+    }
+
+    let fetchedItems = [];
+
+    if (uncachedQueries.length > 0) {
+        try {
+            if (actorId && client) {
+                log.info(`Calling Dark Web OSINT Actor for ${uncachedQueries.length} query(ies): ${actorId}`);
+                const run = await client.actor(actorId).call({
+                    queries: uncachedQueries
+                });
+                const dataset = await client.dataset(run.defaultDatasetId).listItems();
+                fetchedItems = dataset.items || [];
+
+                for (const query of uncachedQueries) {
+                    const matchedItem = fetchedItems.find(i => i.query === query) || { query, found: false };
+                    darkWebCache.set(query, {
+                        data: matchedItem,
+                        timestamp: now
+                    });
+                }
+            } else {
+                for (const query of uncachedQueries) {
+                    let simulatedFound = false;
+                    let simSource = null;
+                    const domainPart = query.includes('@') ? query.split('@')[1] : query;
+                    if (DISPOSABLE_EMAIL_DOMAINS.has(domainPart)) {
+                        simulatedFound = true;
+                        simSource = 'paste site dump';
+                    }
+                    const itemData = {
+                        query,
+                        found: simulatedFound,
+                        source: simSource
+                    };
+                    fetchedItems.push(itemData);
+                    darkWebCache.set(query, {
+                        data: itemData,
+                        timestamp: now
+                    });
                 }
             }
-            results.score = hits > 0 ? Math.min(100, 50 + (hits * 15)) : 10;
-            return results;
+        } catch (err) {
+            log.error(`Dark Web OSINT Actor run failed, using local heuristics: ${err.message}`);
+            results.flags.push('Dark Web OSINT Actor error, fell back to local heuristics');
+
+            for (const query of uncachedQueries) {
+                let simulatedFound = false;
+                let simSource = null;
+                const domainPart = query.includes('@') ? query.split('@')[1] : query;
+                if (DISPOSABLE_EMAIL_DOMAINS.has(domainPart)) {
+                    simulatedFound = true;
+                    simSource = 'paste site dump';
+                }
+                fetchedItems.push({ query, found: simulatedFound, source: simSource });
+            }
         }
-    } catch (err) {
-        log.error(`Dark Web OSINT Actor run failed, using local heuristics: ${err.message}`);
-        results.flags.push('Dark Web OSINT Actor error, fell back to local heuristics');
     }
 
-    // Built-in Dark Web / Paste simulation
-    let darkWebRisk = 0;
-    // Simple heuristic: If the user provides a suspicious email domain or temporary email, it's flagged as likely leaked.
-    for (const email of emails) {
-        if (DISPOSABLE_EMAIL_DOMAINS.has(email.domain)) {
-            darkWebRisk = Math.max(darkWebRisk, 60);
-            results.flags.push(`Simulated leak: Disposable domain ${email.domain} was detected in paste databases.`);
+    const allItems = [...cachedItems, ...fetchedItems];
+    results.raw = allItems;
+
+    let hits = 0;
+    for (const item of allItems) {
+        if (item.found) {
+            hits++;
+            results.flags.push(`Dark Web leak: Found mention of ${item.query} in ${item.source || 'paste site'}`);
         }
     }
 
-    results.score = darkWebRisk;
+    results.score = hits > 0 ? Math.min(100, 50 + (hits * 15)) : 0;
     results.details = {
-        scannedQueries: [...emails.map(e => e.normalized), ...domains, ...phones.map(p => p.normalized)],
-        heuristicsApplied: true
+        scannedQueries: queries,
+        cachedCount: cachedItems.length,
+        uncachedCount: uncachedQueries.length,
+        heuristicsApplied: !actorId
     };
+
     return results;
 }
 
@@ -627,6 +699,7 @@ Actor.main(async () => {
         phones = [],
         attachmentHashes = [],
         region = 'global',
+        outputMode = 'full',
         enableDarkWebScan = true,
         enableDeepWebsites = true,
         apifyToken,
@@ -729,20 +802,17 @@ Actor.main(async () => {
     ]);
 
     // 5. Scoring Engine & Dynamic Weighting
-    // We dynamically compute weights to prevent score dilution when signals (e.g., URLs or Phones) are missing.
     let scoreSum = 0;
     let weightSum = 0;
 
-    // Define dimension base configurations: [riskObject, weightWeight, isMandatoryOrActive]
     const dimensions = [
         { risk: contentRisk, weight: 0.35, active: true },
         { risk: emailRisk, weight: 0.20, active: normalizedEmails.length > 0 || uniqueDomains.length > 0 },
         { risk: domainRisk, weight: 0.20, active: normalizedUrls.length > 0 },
         { risk: phoneRisk, weight: 0.15, active: normalizedPhones.length > 0 },
-        { risk: darkwebRisk, weight: 0.10, active: enableDarkWebScan && (normalizedEmails.length > 0 || uniqueDomains.length > 0 || normalizedPhones.length > 0) }
+        { risk: darkwebRisk, weight: 0.10, active: enableDarkWebScan && darkwebRisk.score > 0 }
     ];
 
-    // Compute dynamic weights for active dimensions
     dimensions.forEach(dim => {
         if (dim.active) {
             scoreSum += (dim.risk.score || 0) * dim.weight;
@@ -750,8 +820,25 @@ Actor.main(async () => {
         }
     });
 
-    // Handle edge case where only messageText is active
-    const overallScore = weightSum > 0 ? Math.round(scoreSum / weightSum) : contentRisk.score;
+    let overallScore = weightSum > 0 ? Math.round(scoreSum / weightSum) : contentRisk.score;
+
+    // Compound Threat Rules:
+    // Insecure HTTP + High-Abuse TLD + Brand Spoof keyword guarantees score >= 85.
+    // If accompanied by high content risk (>=90) or region-specific threat triggers (e.g. Paytm KYC), floor score at 90.
+    const hasCompoundPhishingLink = normalizedUrls.some(u => {
+        const hostTld = u.domain.split('.').pop();
+        const isSuspiciousTld = SUSPICIOUS_TLDS.has(hostTld) || u.domain.includes('temp-site');
+        const hasSpoof = SPOOF_KEYWORDS.some(kw => u.domain.includes(kw));
+        return u.protocol === 'http:' && isSuspiciousTld && hasSpoof;
+    });
+
+    if (hasCompoundPhishingLink) {
+        if (contentRisk.score >= 90 || contentRisk.categories.region_specific) {
+            overallScore = Math.max(overallScore, 90);
+        } else {
+            overallScore = Math.max(overallScore, 85);
+        }
+    }
 
     // Map Overall Score to Verdict
     let verdict = 'Low Risk';
@@ -772,44 +859,54 @@ Actor.main(async () => {
         darkwebRisk
     });
 
-    // 7. Compile Final Dataset Object
-    const finalReport = {
-        overall_score: overallScore,
-        verdict,
-        reasoning,
-        signals: {
-            content_risk: {
-                score: contentRisk.score,
-                flags: contentRisk.flags
+    // 7. Compile Final Dataset Object based on outputMode
+    let finalReport;
+    if (outputMode === 'score_only') {
+        finalReport = {
+            overall_score: overallScore,
+            verdict,
+            version: SCORING_VERSION,
+            created_at: new Date().toISOString()
+        };
+    } else {
+        finalReport = {
+            overall_score: overallScore,
+            verdict,
+            reasoning,
+            signals: {
+                content_risk: {
+                    score: contentRisk.score,
+                    flags: contentRisk.flags
+                },
+                email_risk: {
+                    score: emailRisk.score,
+                    flags: emailRisk.flags
+                },
+                domain_risk: {
+                    score: domainRisk.score,
+                    flags: domainRisk.flags
+                },
+                phone_risk: {
+                    score: phoneRisk.score,
+                    flags: phoneRisk.flags
+                },
+                darkweb_risk: {
+                    score: darkwebRisk.score,
+                    flags: darkwebRisk.flags
+                }
             },
-            email_risk: {
-                score: emailRisk.score,
-                flags: emailRisk.flags
+            raw_sources: {
+                emailDomainOsint: emailRisk.raw || null,
+                websiteIntelligence: domainRisk.raw || null,
+                phoneInfoga: phoneRisk.raw || null,
+                darkwebScraper: darkwebRisk.raw || null
             },
-            domain_risk: {
-                score: domainRisk.score,
-                flags: domainRisk.flags
-            },
-            phone_risk: {
-                score: phoneRisk.score,
-                flags: phoneRisk.flags
-            },
-            darkweb_risk: {
-                score: darkwebRisk.score,
-                flags: darkwebRisk.flags
-            }
-        },
-        raw_sources: {
-            emailDomainOsint: emailRisk.raw || null,
-            websiteIntelligence: domainRisk.raw || null,
-            phoneInfoga: phoneRisk.raw || null,
-            darkwebScraper: darkwebRisk.raw || null
-        },
-        version: SCORING_VERSION,
-        created_at: new Date().toISOString()
-    };
+            version: SCORING_VERSION,
+            created_at: new Date().toISOString()
+        };
+    }
 
-    log.info(`Analysis completed. Score: ${overallScore}, Verdict: ${verdict}`);
+    log.info(`Analysis completed. Score: ${overallScore}, Verdict: ${verdict}, Mode: ${outputMode}`);
 
     // Push payload to dataset
     await Actor.pushData(finalReport);

@@ -49,11 +49,20 @@
         "region": {
             "title": "Region (optional)",
             "type": "string",
-            "description": "Used to apply region-specific heuristics. Leave as 'global' if unsure.",
+            "description": "Used to apply region-specific heuristics (global, in, eu). Leave as 'global' if unsure.",
             "editor": "select",
             "default": "global",
             "enum": ["global", "in", "eu"],
-            "enumTitles": ["Global Heuristics", "India (e.g. RBI, UPI, KYC, courier scams)", "Europe (e.g. GDPR, local bank SMS, post delivery)"]
+            "enumTitles": ["Global (global)", "India (in)", "Europe (eu)"]
+        },
+        "outputMode": {
+            "title": "Output mode",
+            "type": "string",
+            "description": "Control the detail level of the dataset output record. 'full' returns complete signals and reasoning; 'score_only' returns only overall_score, verdict, version, and timestamp.",
+            "editor": "select",
+            "default": "full",
+            "enum": ["full", "score_only"],
+            "enumTitles": ["Full report (score, verdict, reasoning, signals)", "Score only (score, verdict, version, timestamp)"]
         },
         "enableDarkWebScan": {
             "title": "Enable dark web checks",

@@ -1,6 +1,6 @@
 {
   "name": "scamsense-osint-checker",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "ScamSense – Personal Scam & Fraud OSINT Checker",
   "type": "module",
   "main": "src/main.js",

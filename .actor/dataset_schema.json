@@ -89,9 +89,6 @@
     "required": [
       "overall_score",
       "verdict",
-      "reasoning",
-      "signals",
-      "raw_sources",
       "version",
       "created_at"
     ]

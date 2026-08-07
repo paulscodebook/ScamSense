@@ -9,11 +9,11 @@ It can be deployed to the Apify platform and integrated directly into automation
 ## What ScamSense Does
 
 1. **Text Heuristics Scanner**: Scans messages for urgency prompts, brand impersonation, lottery/prize claims, romance scams, and requests for one-time passwords (OTPs) or PINs.
-2. **Region-Specific Heuristics**: Custom threat templates for regions (such as India and Europe) targeting localized scam mechanics like Paytm KYC scams, India Post customs alerts, or European IBAN banking manipulations.
+2. **Region-Specific Heuristics**: Custom threat templates for regions (`global`, `in`, `eu`) targeting localized scam mechanics like Paytm KYC scams in India (`in`), or European IBAN/post delivery scams (`eu`).
 3. **Domain & Email Reputation OSINT**: Checks domain records, TLD registration risk patterns, and disposable email providers.
 4. **Website Security Analyzer**: Inspects security flags, SSL presence, and common web phishing patterns.
 5. **Phone Footprints**: Analyzes virtual number ranges and suspicious international prefixes.
-6. **Dark Web Pastes Check**: Cross-references identifiers for credential leak listings or paste dumps.
+6. **Dark Web Pastes Check**: Cross-references identifiers for credential leak listings or paste dumps with an in-memory 1-hour (3600s) TTL lookup cache for fast repeat checks.
 
 ---
 
@@ -27,8 +27,14 @@ It can be deployed to the Apify platform and integrated directly into automation
 | `phones` | array of strings | No | `[]` | Phone numbers in international format (e.g. `+14155552671`). |
 | `attachmentHashes` | array of strings | No | `[]` | MD5 or SHA256 hashes of message attachments. |
 | `region` | string | No | `global` | Heuristics region focus. Enum: `global`, `in`, `eu`. |
-| `enableDarkWebScan` | boolean | No | `true` | Runs search on paste sites and credential lists. |
+| `outputMode` | string | No | `full` | Detail level of dataset output. Enum: `full` (score, verdict, reasoning, signals), `score_only` (score, verdict, version, timestamp). |
+| `enableDarkWebScan` | boolean | No | `true` | Runs search on paste sites and credential lists (uses 1h TTL cache). |
 | `enableDeepWebsites` | boolean | No | `true` | Runs SSL/DNS/HTTP security diagnostics on links. |
+
+---
+
+## Performance & Dark Web Caching
+To minimize latency and external API consumption on frequent checks, ScamSense employs an **in-memory 1-hour (3600s) TTL cache** for Dark Web / Paste site queries. Repeat requests with identical normalized identifiers (emails, domains, phone numbers) return near-instantly without hitting external endpoints again.
 
 ---
 
@@ -69,18 +75,19 @@ You can run ScamSense synchronously and inspect the results in n8n.
      ```json
      {
        "messageText": "URGENT: Your Netflix subscription payment has failed. Update details within 24 hours at http://netflix-billing-update.temp-site.xyz to avoid suspension.",
-       "region": "global"
+       "region": "global",
+       "outputMode": "full"
      }
      ```
 3. The node will return a JSON array containing the run's dataset records. The output contains fields you can bind directly to conditional nodes:
    ```json
    {
-     "overall_score": 85,
+     "overall_score": 95,
      "verdict": "Likely Scam",
      "reasoning": "### ScamSense Analysis Report\n...",
      "signals": { ... },
-     "version": "1.0.0",
-     "created_at": "2026-07-17T12:00:00.000Z"
+     "version": "1.1.0",
+     "created_at": "2026-08-07T12:00:00.000Z"
    }
    ```
 
