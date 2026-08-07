@@ -9,11 +9,18 @@ It can be deployed to the Apify platform and integrated directly into automation
 ## What ScamSense Does
 
 1. **Text Heuristics Scanner**: Scans messages for urgency prompts, brand impersonation, lottery/prize claims, romance scams, and requests for one-time passwords (OTPs) or PINs.
-2. **Region-Specific Heuristics**: Custom threat templates for regions (`global`, `in`, `eu`) targeting localized scam mechanics like Paytm KYC scams in India (`in`), or European IBAN/post delivery scams (`eu`).
+2. **Region-Specific Heuristics**: Custom threat templates for regions (such as India and eu) targeting localized scam mechanics like Paytm KYC scams, India Post customs alerts, or European IBAN banking manipulations.
 3. **Domain & Email Reputation OSINT**: Checks domain records, TLD registration risk patterns, and disposable email providers.
 4. **Website Security Analyzer**: Inspects security flags, SSL presence, and common web phishing patterns.
 5. **Phone Footprints**: Analyzes virtual number ranges and suspicious international prefixes.
-6. **Dark Web Pastes Check**: Cross-references identifiers for credential leak listings or paste dumps with an in-memory 1-hour (3600s) TTL lookup cache for fast repeat checks.
+6. **Dark Web Pastes Check**: Cross-references identifiers for credential leak listings or paste dumps. Repeat identifier checks are served from a 1-hour in-memory cache to keep repeated scans fast.
+
+---
+
+## What's new in 1.1.0
+- **Recalibrated scoring**: Obvious brand-spoofing links combined with high-abuse TLDs (`.xyz`, `.tk`, `.ml`, `.ga`, `.cf`, `.temp-site`) and insecure HTTP now score 85+.
+- **Output mode (`outputMode`)**: Added `score_only` option to return compact outputs tailored for AI agents.
+- **Dark-web lookup cache**: Added a 1-hour in-memory TTL cache to accelerate repeated identifier checks.
 
 ---
 
@@ -27,14 +34,9 @@ It can be deployed to the Apify platform and integrated directly into automation
 | `phones` | array of strings | No | `[]` | Phone numbers in international format (e.g. `+14155552671`). |
 | `attachmentHashes` | array of strings | No | `[]` | MD5 or SHA256 hashes of message attachments. |
 | `region` | string | No | `global` | Heuristics region focus. Enum: `global`, `in`, `eu`. |
-| `outputMode` | string | No | `full` | Detail level of dataset output. Enum: `full` (score, verdict, reasoning, signals), `score_only` (score, verdict, version, timestamp). |
-| `enableDarkWebScan` | boolean | No | `true` | Runs search on paste sites and credential lists (uses 1h TTL cache). |
+| `enableDarkWebScan` | boolean | No | `true` | Runs search on paste sites and credential lists (uses 1-hour in-memory cache). |
 | `enableDeepWebsites` | boolean | No | `true` | Runs SSL/DNS/HTTP security diagnostics on links. |
-
----
-
-## Performance & Dark Web Caching
-To minimize latency and external API consumption on frequent checks, ScamSense employs an **in-memory 1-hour (3600s) TTL cache** for Dark Web / Paste site queries. Repeat requests with identical normalized identifiers (emails, domains, phone numbers) return near-instantly without hitting external endpoints again.
+| `outputMode` | string | No | `full` | Output verbosity. Enum: `full`, `score_only`. `score_only` returns only score, verdict, and version — useful when an AI agent only branches on the number. |
 
 ---
 
